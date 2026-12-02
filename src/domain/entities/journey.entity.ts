@@ -27,6 +27,7 @@ export interface Journey {
     id: number;
     name: string | null;
     email: string;
+    avatar?: string | null;
   };
   route?: any;
   moments?: JourneyMoment[];

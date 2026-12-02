@@ -21,7 +21,19 @@ export class PrismaUserRepository implements IUserRepository {
   }
 
   async findAll(): Promise<User[]> {
-    return this.prisma.user.findMany();
+    return this.prisma.user.findMany({
+      include: {
+        _count: {
+          select: {
+            routes: true,
+            spots: true,
+            followers: true,
+            following: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    }) as any;
   }
  
   async findById(id: number): Promise<User | null> {

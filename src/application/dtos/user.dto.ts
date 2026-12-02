@@ -19,6 +19,12 @@ export interface UserResponseDTO {
   avatar?: string | null;
   createdAt?: Date;
   updatedAt?: Date;
+  _count?: {
+    routes?: number;
+    spots?: number;
+    followers?: number;
+    following?: number;
+  };
 }
 
 export function sanitizeUser(user: any): UserResponseDTO {
