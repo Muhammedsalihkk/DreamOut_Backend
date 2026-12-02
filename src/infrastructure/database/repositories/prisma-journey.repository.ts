@@ -52,6 +52,7 @@ export class PrismaJourneyRepository implements IJourneyRepository {
             id: journey.user.id,
             name: journey.user.name,
             email: journey.user.email,
+            avatar: journey.user.avatar ?? null,
           }
         : undefined,
       route: journey.route ?? undefined,
@@ -67,7 +68,7 @@ export class PrismaJourneyRepository implements IJourneyRepository {
         status: 'IN_PROGRESS',
       },
       include: {
-        user: { select: { id: true, name: true, email: true } },
+        user: { select: { id: true, name: true, email: true, avatar: true } },
         route: true,
         moments: { orderBy: { createdAt: 'asc' } },
       },
@@ -85,7 +86,7 @@ export class PrismaJourneyRepository implements IJourneyRepository {
         exploredSpots: [0],
       },
       include: {
-        user: { select: { id: true, name: true, email: true } },
+        user: { select: { id: true, name: true, email: true, avatar: true } },
         route: true,
         moments: true,
       },
@@ -101,7 +102,7 @@ export class PrismaJourneyRepository implements IJourneyRepository {
         exploredSpots: data.exploredSpots,
       },
       include: {
-        user: { select: { id: true, name: true, email: true } },
+        user: { select: { id: true, name: true, email: true, avatar: true } },
         route: true,
         moments: { orderBy: { createdAt: 'asc' } },
       },
@@ -133,7 +134,7 @@ export class PrismaJourneyRepository implements IJourneyRepository {
         ...(data.totalDuration ? { totalDuration: data.totalDuration } : {}),
       },
       include: {
-        user: { select: { id: true, name: true, email: true } },
+        user: { select: { id: true, name: true, email: true, avatar: true } },
         route: true,
         moments: { orderBy: { createdAt: 'asc' } },
       },
@@ -145,7 +146,7 @@ export class PrismaJourneyRepository implements IJourneyRepository {
     const journey = await this.journeyClient.findUnique({
       where: { id },
       include: {
-        user: { select: { id: true, name: true, email: true } },
+        user: { select: { id: true, name: true, email: true, avatar: true } },
         route: true,
         moments: { orderBy: { createdAt: 'asc' } },
       },
@@ -158,7 +159,7 @@ export class PrismaJourneyRepository implements IJourneyRepository {
       where: { userId },
       orderBy: { createdAt: 'desc' },
       include: {
-        user: { select: { id: true, name: true, email: true } },
+        user: { select: { id: true, name: true, email: true, avatar: true } },
         route: true,
         moments: { orderBy: { createdAt: 'asc' } },
       },

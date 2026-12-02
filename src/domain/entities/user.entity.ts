@@ -6,5 +6,11 @@ export interface User {
   avatar?: string | null;
   createdAt?: Date;
   updatedAt?: Date;
+  _count?: {
+    routes?: number;
+    spots?: number;
+    followers?: number;
+    following?: number;
+  };
 }
 
