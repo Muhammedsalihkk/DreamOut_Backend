@@ -1,24 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../../infrastructure/database/prisma';
-import { JwtService } from '../../infrastructure/security/jwt.service';
-import { BadRequestError, NotFoundError } from '../../domain/errors/domain.error';
+import {
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../domain/errors/domain.error';
+import { requireAuthenticatedUserId } from '../utils/auth-user';
 
 export class CommentsController {
-  private extractUserId(req: Request): number | undefined {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      try {
-        const decoded = JwtService.verifyToken<{ userId: number }>(token);
-        if (decoded && decoded.userId) return Number(decoded.userId);
-      } catch {
-        // Token invalid
-      }
-    }
-    if ((req as any).user?.id) return Number((req as any).user.id);
-    if (req.body.userId) return Number(req.body.userId);
-    return undefined;
-  }
 
   async findByRoute(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
@@ -70,18 +59,39 @@ export class CommentsController {
     }
   }
 
+  async findByPlace(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const placeId = String(req.params.placeId || req.params.id);
+      if (!placeId) throw new BadRequestError('Invalid place ID');
+
+      const comments = await prisma.comment.findMany({
+        where: { placeId },
+        include: {
+          user: {
+            select: { id: true, name: true, avatar: true, email: true },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      res.status(200).json({
+        statusCode: 200,
+        message: 'Place comments fetched successfully',
+        data: comments,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async create(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { text, routeId, spotId, parentId } = req.body;
+      const { text, routeId, spotId, placeId, parentId } = req.body;
       if (!text || typeof text !== 'string' || text.trim().length === 0) {
         throw new BadRequestError('Comment text is required');
       }
 
-      let userId = this.extractUserId(req);
-      if (!userId) {
-        const firstUser = await prisma.user.findFirst({ select: { id: true } });
-        userId = firstUser ? firstUser.id : 1;
-      }
+      const userId = requireAuthenticatedUserId(req);
 
       const comment = await prisma.comment.create({
         data: {
@@ -89,6 +99,7 @@ export class CommentsController {
           userId,
           routeId: routeId ? Number(routeId) : undefined,
           spotId: spotId ? Number(spotId) : undefined,
+          placeId: placeId ? String(placeId) : undefined,
           parentId: parentId ? Number(parentId) : undefined,
         },
         include: {
@@ -148,9 +159,13 @@ export class CommentsController {
     try {
       const id = Number(req.params.id);
       if (isNaN(id)) throw new BadRequestError('Invalid comment ID');
+      const currentUserId = requireAuthenticatedUserId(req);
 
       const existing = await prisma.comment.findUnique({ where: { id } });
       if (!existing) throw new NotFoundError('Comment', id);
+      if (existing.userId !== currentUserId) {
+        throw new ForbiddenError('You can only delete your own comments');
+      }
 
       await prisma.comment.delete({ where: { id } });
 

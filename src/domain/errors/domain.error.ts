@@ -39,3 +39,11 @@ export class UnauthorizedError extends DomainError {
   }
 }
 
+export class ForbiddenError extends DomainError {
+  readonly statusCode = 403;
+
+  constructor(message: string = 'You do not have permission to perform this action') {
+    super(message);
+  }
+}
+

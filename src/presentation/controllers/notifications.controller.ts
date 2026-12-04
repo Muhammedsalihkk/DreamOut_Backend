@@ -1,23 +1,15 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../../infrastructure/database/prisma';
-import { JwtService } from '../../infrastructure/security/jwt.service';
-import { BadRequestError } from '../../domain/errors/domain.error';
+import {
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../domain/errors/domain.error';
+import { requireAuthenticatedUserId } from '../utils/auth-user';
 
 export class NotificationsController {
   private extractUserId(req: Request): number {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      try {
-        const decoded = JwtService.verifyToken<{ userId: number }>(token);
-        if (decoded && decoded.userId) return Number(decoded.userId);
-      } catch {
-        // Fallback
-      }
-    }
-    if ((req as any).user?.id) return Number((req as any).user.id);
-    if (req.query.userId) return Number(req.query.userId);
-    return 1;
+    return requireAuthenticatedUserId(req);
   }
 
   async getNotifications(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -49,6 +41,13 @@ export class NotificationsController {
     try {
       const id = Number(req.params.id);
       if (isNaN(id)) throw new BadRequestError('Invalid notification ID');
+      const userId = this.extractUserId(req);
+
+      const existing = await prisma.notification.findUnique({ where: { id } });
+      if (!existing) throw new NotFoundError('Notification', id);
+      if (existing.userId !== userId) {
+        throw new ForbiddenError('You can only update your own notifications');
+      }
 
       const updated = await prisma.notification.update({
         where: { id },

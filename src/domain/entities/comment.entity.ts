@@ -3,6 +3,7 @@ export interface Comment {
   userId: number;
   routeId?: number | null;
   spotId?: number | null;
+  placeId?: string | null;
   parentId?: number | null;
   text: string;
   likesCount: number;

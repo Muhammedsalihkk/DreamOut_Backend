@@ -4,6 +4,8 @@ import { GetUsersUseCase } from '../../application/use-cases/users/get-users.use
 import { GetUserByIdUseCase } from '../../application/use-cases/users/get-user-by-id.use-case';
 import { UpdateUserUseCase } from '../../application/use-cases/users/update-user.use-case';
 import { DeleteUserUseCase } from '../../application/use-cases/users/delete-user.use-case';
+import { ForbiddenError } from '../../domain/errors/domain.error';
+import { requireAuthenticatedUserId } from '../utils/auth-user';
 
 export class UsersController {
   constructor(
@@ -58,6 +60,10 @@ export class UsersController {
   async update(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const id = Number(req.params.id);
+      const currentUserId = requireAuthenticatedUserId(req);
+      if (currentUserId !== id) {
+        throw new ForbiddenError('You can only update your own user profile');
+      }
       const updatedUser = await this.updateUserUseCase.execute(id, req.body);
       res.status(200).json({
         statusCode: 200,
@@ -72,6 +78,10 @@ export class UsersController {
   async remove(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const id = Number(req.params.id);
+      const currentUserId = requireAuthenticatedUserId(req);
+      if (currentUserId !== id) {
+        throw new ForbiddenError('You can only delete your own user account');
+      }
       await this.deleteUserUseCase.execute(id);
       res.status(200).json({
         statusCode: 200,

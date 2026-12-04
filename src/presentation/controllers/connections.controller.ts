@@ -1,33 +1,15 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../../infrastructure/database/prisma';
-import { JwtService } from '../../infrastructure/security/jwt.service';
-import { BadRequestError, UnauthorizedError } from '../../domain/errors/domain.error';
+import { BadRequestError } from '../../domain/errors/domain.error';
+import { extractOptionalUserId, requireAuthenticatedUserId } from '../utils/auth-user';
 
 export class ConnectionsController {
   private extractOptionalUserId(req: Request): number | null {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      try {
-        const decoded = JwtService.verifyToken<{ userId?: number; id?: number }>(token);
-        const tokenUserId = decoded?.userId ?? decoded?.id;
-        if (tokenUserId) return Number(tokenUserId);
-      } catch {
-        // Invalid or expired token
-      }
-    }
-    if ((req as any).user?.id) return Number((req as any).user.id);
-    if (req.body?.currentUserId) return Number(req.body.currentUserId);
-    if (req.query?.currentUserId) return Number(req.query.currentUserId);
-    return null;
+    return extractOptionalUserId(req) ?? null;
   }
 
   private requireUserId(req: Request): number {
-    const userId = this.extractOptionalUserId(req);
-    if (!userId || isNaN(userId)) {
-      throw new UnauthorizedError('Authentication required to manage connections');
-    }
-    return userId;
+    return requireAuthenticatedUserId(req);
   }
 
   private async getViewerRelationSets(viewerUserId: number | null, userIds: number[]) {

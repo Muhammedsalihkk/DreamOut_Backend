@@ -1,18 +1,32 @@
 import request from 'supertest';
 import app from '../src/app';
 import { BackendCloudinaryService } from '../src/infrastructure/security/cloudinary.service';
+import { JwtService } from '../src/infrastructure/security/jwt.service';
 
 describe('Media Controller & Cloudinary Service (e2e)', () => {
+  const validToken = JwtService.generateToken({ userId: 1, email: 'tester@dreamout.app' });
+
+  it('POST /api/media/delete without authentication returns 401 Unauthorized', async () => {
+    const response = await request(app)
+      .post('/api/media/delete')
+      .send({ publicId: 'dreamout/destinations/sample_id_123' });
+    expect(response.status).toBe(401);
+  });
+
   it('POST /api/media/delete without publicId or url returns 400 BadRequest', async () => {
-    const response = await request(app).post('/api/media/delete').send({});
+    const response = await request(app)
+      .post('/api/media/delete')
+      .set('Authorization', `Bearer ${validToken}`)
+      .send({});
     expect(response.status).toBe(400);
     expect(response.body).toHaveProperty('statusCode', 400);
     expect(response.body.message).toContain('publicId or url is required');
   });
 
-  it('POST /api/media/delete with publicId handles deletion safely', async () => {
+  it('POST /api/media/delete with valid JWT and publicId handles deletion safely', async () => {
     const response = await request(app)
       .post('/api/media/delete')
+      .set('Authorization', `Bearer ${validToken}`)
       .send({ publicId: 'dreamout/destinations/sample_id_123' });
 
     expect(response.status).toBe(200);
@@ -20,9 +34,10 @@ describe('Media Controller & Cloudinary Service (e2e)', () => {
     expect(response.body).toHaveProperty('message');
   });
 
-  it('DELETE /api/media?publicId=... handles deletion safely', async () => {
+  it('DELETE /api/media?publicId=... with valid JWT handles deletion safely', async () => {
     const response = await request(app)
       .delete('/api/media')
+      .set('Authorization', `Bearer ${validToken}`)
       .query({ publicId: 'dreamout/destinations/sample_id_456' });
 
     expect(response.status).toBe(200);

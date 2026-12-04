@@ -8,6 +8,9 @@ import { CompleteJourneyUseCase } from '../../application/use-cases/journeys/com
 import { GetJourneyUseCase } from '../../application/use-cases/journeys/get-journey.use-case';
 import { GetUserJourneysUseCase } from '../../application/use-cases/journeys/get-user-journeys.use-case';
 import { JourneysController } from '../controllers/journeys.controller';
+import { requireAuth } from '../middleware/auth.middleware';
+import { validateBody, validateParams } from '../middleware/validate.middleware';
+import { numericIdParamSchema, startJourneyBodySchema } from '../validators/schemas';
 
 const journeyRepository = new PrismaJourneyRepository(prisma);
 const startJourneyUseCase = new StartJourneyUseCase(journeyRepository);
@@ -28,11 +31,23 @@ const journeysController = new JourneysController(
 
 const router = Router();
 
-router.post('/start', (req, res, next) => journeysController.start(req, res, next));
+router.use(requireAuth);
+
+router.post('/start', validateBody(startJourneyBodySchema), (req, res, next) =>
+  journeysController.start(req, res, next)
+);
 router.get('/user/me', (req, res, next) => journeysController.getUserJourneys(req, res, next));
-router.get('/:id', (req, res, next) => journeysController.findById(req, res, next));
-router.patch('/:id/progress', (req, res, next) => journeysController.updateProgress(req, res, next));
-router.post('/:id/moments', (req, res, next) => journeysController.addMoment(req, res, next));
-router.post('/:id/complete', (req, res, next) => journeysController.complete(req, res, next));
+router.get('/:id', validateParams(numericIdParamSchema), (req, res, next) =>
+  journeysController.findById(req, res, next)
+);
+router.patch('/:id/progress', validateParams(numericIdParamSchema), (req, res, next) =>
+  journeysController.updateProgress(req, res, next)
+);
+router.post('/:id/moments', validateParams(numericIdParamSchema), (req, res, next) =>
+  journeysController.addMoment(req, res, next)
+);
+router.post('/:id/complete', validateParams(numericIdParamSchema), (req, res, next) =>
+  journeysController.complete(req, res, next)
+);
 
 export default router;

@@ -19,20 +19,23 @@ model User {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  spots         Spot[]
-  routes        Route[]
-  journeys      Journey[]
-  comments      Comment[]
-  savedItems    SavedItem[]
-  stories       Story[]
-  moments       Moment[]
-  followers     Follow[]       @relation("UserFollowers")
-  following     Follow[]       @relation("UserFollowing")
-  notifications Notification[]
+  spots               Spot[]
+  routes              Route[]
+  journeys            Journey[]
+  comments            Comment[]
+  savedItems          SavedItem[]
+  stories             Story[]
+  moments             Moment[]
+  followers           Follow[]                   @relation("UserFollowers")
+  following           Follow[]                   @relation("UserFollowing")
+  notifications       Notification[]
+  destinationSearches DestinationSearchHistory[]
 
   @@map("users")
 }
 
+/// Legacy user-created Spot model preserved safely for backward compatibility during migration.
+/// New discovery-first attractions use canonical Place records.
 model Spot {
   id          Int      @id @default(autoincrement())
   userId      Int      @map("user_id")
@@ -53,27 +56,153 @@ model Spot {
   @@map("spots")
 }
 
-model Route {
-  id               Int       @id @default(autoincrement())
-  userId           Int       @map("user_id")
-  title            String    @db.VarChar(150)
+model Destination {
+  id               String    @id @default(cuid())
+  name             String    @db.VarChar(150)
+  slug             String    @unique @db.VarChar(180)
+  normalizedName   String    @unique @map("normalized_name") @db.VarChar(180)
+  country          String?   @db.VarChar(100)
+  state            String?   @db.VarChar(100)
+  overview         String?   @db.Text
   coverImage       String?   @map("cover_image") @db.Text
-  shortDescription String?   @map("short_description") @db.Text
-  description      String?   @db.Text
-  location         String?   @db.VarChar(150)
-  category         String    @db.VarChar(50)
-  difficulty       String    @default("Moderate") @db.VarChar(50)
-  visibility       String    @default("Public") @db.VarChar(50)
-  distance         String?   @db.VarChar(50)
-  duration         String?   @db.VarChar(50)
-  places           Json?     @db.JsonB
-  highlights       Json?     @db.JsonB
-  likesCount       Int       @default(0) @map("likes_count")
-  commentsCount    Int       @default(0) @map("comments_count")
+  latitude         Decimal?  @db.Decimal(10, 8)
+  longitude        Decimal?  @db.Decimal(11, 8)
+  searchCount      Int       @default(0) @map("search_count")
+  discoveryStatus  String    @default("PENDING") @map("discovery_status") @db.VarChar(40)
+  lastDiscoveredAt DateTime? @map("last_discovered_at")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
+  places        Place[]
+  discoveryJobs DiscoveryJob[]
+  searchLogs    DestinationSearchHistory[]
+  savedItems    SavedItem[]
+
+  @@map("destinations")
+}
+
+model Place {
+  id              String   @id @default(cuid())
+  destinationId   String?  @map("destination_id")
+  canonicalKey    String   @unique @map("canonical_key") @db.VarChar(255)
+  name            String   @db.VarChar(200)
+  normalizedName  String   @map("normalized_name") @db.VarChar(200)
+  category        String   @db.VarChar(80)
+  description     String?  @db.Text
+  shortSummary    String?  @map("short_summary") @db.Text
+  location        String?  @db.VarChar(200)
+  latitude        Decimal? @db.Decimal(10, 8)
+  longitude       Decimal? @db.Decimal(11, 8)
+  primaryImage    String?  @map("primary_image") @db.Text
+  images          Json?    @default("[]") @db.JsonB
+  legacySpotId    Int?     @unique @map("legacy_spot_id")
+  routeUsageCount Int      @default(0) @map("route_usage_count")
+  saveCount       Int      @default(0) @map("save_count")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  destination   Destination?      @relation(fields: [destinationId], references: [id], onDelete: SetNull)
+  externalRefs  PlaceExternalId[]
+  videoContents VideoContent[]
+  routeStops    RouteStop[]
+  savedItems    SavedItem[]
+  comments      Comment[]
+
+  @@index([normalizedName])
+  @@index([destinationId])
+  @@map("places")
+}
+
+model PlaceExternalId {
+  id         String   @id @default(cuid())
+  placeId    String   @map("place_id")
+  provider   String   @db.VarChar(60)
+  externalId String   @map("external_id") @db.VarChar(255)
+  rawPayload Json?    @map("raw_payload") @db.JsonB
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  place Place @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, externalId])
+  @@index([placeId])
+  @@map("place_external_ids")
+}
+
+model VideoContent {
+  id              String    @id @default(cuid())
+  placeId         String    @map("place_id")
+  platform        String    @db.VarChar(40)
+  externalVideoId String?   @map("external_video_id") @db.VarChar(150)
+  title           String?   @db.VarChar(250)
+  creatorHandle   String?   @map("creator_handle") @db.VarChar(120)
+  videoUrl        String    @map("video_url") @db.Text
+  thumbnailUrl    String?   @map("thumbnail_url") @db.Text
+  durationSeconds Int?      @map("duration_seconds")
+  publishedAt     DateTime? @map("published_at")
+  aiSummary       String?   @map("ai_summary") @db.Text
+  metadata        Json?     @db.JsonB
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  place Place @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+  @@unique([placeId, platform, videoUrl])
+  @@index([placeId, platform])
+  @@map("video_contents")
+}
+
+model DiscoveryJob {
+  id              String   @id @default(cuid())
+  destinationId   String   @map("destination_id")
+  query           String   @db.VarChar(200)
+  status          String   @default("PENDING_AI_INTEGRATION") @db.VarChar(40)
+  providerSummary Json?    @map("provider_summary") @db.JsonB
+  errorMessage    String?  @map("error_message") @db.Text
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  destination Destination @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+
+  @@index([destinationId])
+  @@map("discovery_jobs")
+}
+
+model DestinationSearchHistory {
+  id            String   @id @default(cuid())
+  userId        Int?     @map("user_id")
+  destinationId String?  @map("destination_id")
+  query         String   @db.VarChar(200)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user        User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  destination Destination? @relation(fields: [destinationId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@map("destination_search_history")
+}
+
+model Route {
+  id               Int      @id @default(autoincrement())
+  userId           Int      @map("user_id")
+  title            String   @db.VarChar(150)
+  coverImage       String?  @map("cover_image") @db.Text
+  shortDescription String?  @map("short_description") @db.Text
+  description      String?  @db.Text
+  location         String?  @db.VarChar(150)
+  category         String   @db.VarChar(50)
+  difficulty       String   @default("Moderate") @db.VarChar(50)
+  visibility       String   @default("Public") @db.VarChar(50)
+  distance         String?  @db.VarChar(50)
+  duration         String?  @db.VarChar(50)
+  places           Json?    @db.JsonB
+  highlights       Json?    @db.JsonB
+  likesCount       Int      @default(0) @map("likes_count")
+  commentsCount    Int      @default(0) @map("comments_count")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
   user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stops      RouteStop[]
   journeys   Journey[]
   comments   Comment[]
   savedItems SavedItem[]
@@ -81,18 +210,36 @@ model Route {
   @@map("routes")
 }
 
+model RouteStop {
+  id                String   @id @default(cuid())
+  routeId           Int      @map("route_id")
+  placeId           String   @map("place_id")
+  stopOrder         Int      @map("stop_order")
+  distanceFromStart String?  @map("distance_from_start") @db.VarChar(50)
+  notes             String?  @db.Text
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  route Route @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  place Place @relation(fields: [placeId], references: [id], onDelete: Restrict)
+
+  @@unique([routeId, stopOrder])
+  @@index([placeId])
+  @@map("route_stops")
+}
+
 model Journey {
-  id               Int             @id @default(autoincrement())
-  userId           Int             @map("user_id")
-  routeId          Int             @map("route_id")
-  status           String          @default("IN_PROGRESS") @db.VarChar(50)
-  currentSpotIndex Int             @default(0) @map("current_spot_index")
-  exploredSpots    Json?           @default("[]") @map("explored_spots") @db.JsonB
-  totalDuration    String?         @map("total_duration") @db.VarChar(50)
-  startedAt        DateTime        @default(now()) @map("started_at")
-  completedAt      DateTime?       @map("completed_at")
-  createdAt        DateTime        @default(now()) @map("created_at")
-  updatedAt        DateTime        @updatedAt @map("updated_at")
+  id               Int       @id @default(autoincrement())
+  userId           Int       @map("user_id")
+  routeId          Int       @map("route_id")
+  status           String    @default("IN_PROGRESS") @db.VarChar(50)
+  currentSpotIndex Int       @default(0) @map("current_spot_index")
+  exploredSpots    Json?     @default("[]") @map("explored_spots") @db.JsonB
+  totalDuration    String?   @map("total_duration") @db.VarChar(50)
+  startedAt        DateTime  @default(now()) @map("started_at")
+  completedAt      DateTime? @map("completed_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
   user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   route   Route           @relation(fields: [routeId], references: [id], onDelete: Cascade)
@@ -123,6 +270,7 @@ model Comment {
   userId     Int      @map("user_id")
   routeId    Int?     @map("route_id")
   spotId     Int?     @map("spot_id")
+  placeId    String?  @map("place_id")
   parentId   Int?     @map("parent_id")
   text       String   @db.Text
   likesCount Int      @default(0) @map("likes_count")
@@ -132,6 +280,7 @@ model Comment {
   user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   route Route? @relation(fields: [routeId], references: [id], onDelete: Cascade)
   spot  Spot?  @relation(fields: [spotId], references: [id], onDelete: Cascade)
+  place Place? @relation(fields: [placeId], references: [id], onDelete: Cascade)
 
   @@map("comments")
 }
@@ -139,15 +288,19 @@ model Comment {
 model SavedItem {
   id        Int      @id @default(autoincrement())
   userId    Int      @map("user_id")
-  routeId   Int?     @map("route_id")
-  spotId    Int?     @map("spot_id")
-  momentId  Int?     @map("moment_id")
-  createdAt DateTime @default(now()) @map("created_at")
+  routeId       Int?     @map("route_id")
+  spotId        Int?     @map("spot_id")
+  placeId       String?  @map("place_id")
+  destinationId String?  @map("destination_id")
+  momentId      Int?     @map("moment_id")
+  createdAt     DateTime @default(now()) @map("created_at")
 
-  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  route  Route?  @relation(fields: [routeId], references: [id], onDelete: Cascade)
-  spot   Spot?   @relation(fields: [spotId], references: [id], onDelete: Cascade)
-  moment Moment? @relation(fields: [momentId], references: [id], onDelete: Cascade)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  route       Route?       @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  spot        Spot?        @relation(fields: [spotId], references: [id], onDelete: Cascade)
+  place       Place?       @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  destination Destination? @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+  moment      Moment?      @relation(fields: [momentId], references: [id], onDelete: Cascade)
 
   @@map("saved_items")
 }

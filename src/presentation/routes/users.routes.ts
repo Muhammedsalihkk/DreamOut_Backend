@@ -11,6 +11,9 @@ import { UsersController } from '../controllers/users.controller';
 import { AuthController } from '../controllers/auth.controller';
 import { validateCreateUser, validateUpdateUser } from '../validators/user.validator';
 import { validateLogin } from '../validators/auth.validator';
+import { requireAuth } from '../middleware/auth.middleware';
+import { validateParams } from '../middleware/validate.middleware';
+import { numericIdParamSchema } from '../validators/schemas';
 
 const userRepository = new PrismaUserRepository(prisma);
 const createUserUseCase = new CreateUserUseCase(userRepository);
@@ -34,9 +37,15 @@ const router = Router();
 router.post('/login', validateLogin, (req, res, next) => authController.login(req, res, next));
 router.post('/', validateCreateUser, (req, res, next) => usersController.create(req, res, next));
 router.get('/', (req, res, next) => usersController.findAll(req, res, next));
-router.get('/:id', (req, res, next) => usersController.findOne(req, res, next));
-router.patch('/:id', validateUpdateUser, (req, res, next) => usersController.update(req, res, next));
-router.delete('/:id', (req, res, next) => usersController.remove(req, res, next));
+router.get('/:id', validateParams(numericIdParamSchema), (req, res, next) =>
+  usersController.findOne(req, res, next)
+);
+router.patch('/:id', requireAuth, validateParams(numericIdParamSchema), validateUpdateUser, (req, res, next) =>
+  usersController.update(req, res, next)
+);
+router.delete('/:id', requireAuth, validateParams(numericIdParamSchema), (req, res, next) =>
+  usersController.remove(req, res, next)
+);
 
 export default router;
 
