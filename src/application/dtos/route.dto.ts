@@ -45,6 +45,7 @@ export interface RouteResponseDTO {
   distance: string | null;
   duration: string | null;
   places: any;
+  stops?: any[];
   highlights: any;
   likesCount: number;
   commentsCount: number;

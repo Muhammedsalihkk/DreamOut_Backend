@@ -1,7 +1,6 @@
 import { Router, Request, Response } from 'express';
 import usersRouter from './users.routes';
 import healthRouter from './health.routes';
-import spotsRouter from './spots.routes';
 import routesRouter from './routes.routes';
 import authRouter from './auth.routes';
 import mediaRouter from './media.routes';
@@ -12,6 +11,10 @@ import connectionsRouter from './connections.routes';
 import notificationsRouter from './notifications.routes';
 import storiesRouter from './stories.routes';
 import momentsRouter from './moments.routes';
+import discoveryRouter from './discovery.routes';
+import destinationsRouter from './destinations.routes';
+import placesRouter from './places.routes';
+import videosRouter from './videos.routes';
 
 const apiRouter = Router();
 apiRouter.get('/', (_req: Request, res: Response) => {
@@ -20,7 +23,10 @@ apiRouter.get('/', (_req: Request, res: Response) => {
 apiRouter.use('/health', healthRouter);
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/users', usersRouter);
-apiRouter.use('/spots', spotsRouter);
+apiRouter.use('/discovery', discoveryRouter);
+apiRouter.use('/destinations', destinationsRouter);
+apiRouter.use('/places', placesRouter);
+apiRouter.use('/videos', videosRouter);
 apiRouter.use('/routes', routesRouter);
 apiRouter.use('/media', mediaRouter);
 apiRouter.use('/journeys', journeysRouter);

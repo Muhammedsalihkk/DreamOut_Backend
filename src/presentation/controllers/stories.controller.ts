@@ -1,28 +1,16 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../../infrastructure/database/prisma';
-import { JwtService } from '../../infrastructure/security/jwt.service';
-import { BadRequestError, NotFoundError } from '../../domain/errors/domain.error';
+import {
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../domain/errors/domain.error';
+import { extractOptionalUserId, requireAuthenticatedUserId } from '../utils/auth-user';
 
 export class StoriesController {
-  private extractUserId(req: Request): number {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      try {
-        const decoded = JwtService.verifyToken<{ userId: number }>(token);
-        if (decoded && decoded.userId) return Number(decoded.userId);
-      } catch {
-        // Fallback
-      }
-    }
-    if ((req as any).user?.id) return Number((req as any).user.id);
-    if (req.body.userId) return Number(req.body.userId);
-    return 1;
-  }
-
   async getStories(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const currentUserId = this.extractUserId(req);
+      const currentUserId = extractOptionalUserId(req);
 
       const stories = await prisma.story.findMany({
         include: {
@@ -38,7 +26,7 @@ export class StoriesController {
         id: String(s.id),
         title: s.title || (s.user?.name ? `${s.user.name}'s Story` : 'Story'),
         image: s.image || s.mediaUri || s.user?.avatar || 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=600&q=80',
-        isUserStory: s.userId === currentUserId,
+        isUserStory: currentUserId !== undefined && s.userId === currentUserId,
         hasUnseen: true,
         user: {
           id: String(s.user.id),
@@ -100,7 +88,7 @@ export class StoriesController {
         throw new BadRequestError('Image or media URI is required for a story');
       }
 
-      const userId = this.extractUserId(req);
+      const userId = requireAuthenticatedUserId(req);
 
       const story = await prisma.story.create({
         data: {
@@ -134,6 +122,13 @@ export class StoriesController {
     try {
       const id = Number(req.params.id);
       if (isNaN(id)) throw new BadRequestError('Invalid story ID');
+      const currentUserId = requireAuthenticatedUserId(req);
+
+      const existing = await prisma.story.findUnique({ where: { id } });
+      if (!existing) throw new NotFoundError('Story', id);
+      if (existing.userId !== currentUserId) {
+        throw new ForbiddenError('You can only delete your own stories');
+      }
 
       await prisma.story.delete({ where: { id } });
 

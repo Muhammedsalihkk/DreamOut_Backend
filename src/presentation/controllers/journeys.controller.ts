@@ -5,7 +5,8 @@ import { AddJourneyMomentUseCase } from '../../application/use-cases/journeys/ad
 import { CompleteJourneyUseCase } from '../../application/use-cases/journeys/complete-journey.use-case';
 import { GetJourneyUseCase } from '../../application/use-cases/journeys/get-journey.use-case';
 import { GetUserJourneysUseCase } from '../../application/use-cases/journeys/get-user-journeys.use-case';
-import { JwtService } from '../../infrastructure/security/jwt.service';
+import { ForbiddenError } from '../../domain/errors/domain.error';
+import { requireAuthenticatedUserId } from '../utils/auth-user';
 
 export class JourneysController {
   constructor(
@@ -17,36 +18,17 @@ export class JourneysController {
     private getUserJourneysUseCase: GetUserJourneysUseCase,
   ) {}
 
-  private extractUserId(req: Request): number {
-    let userId: number | undefined;
-
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      try {
-        const decoded = JwtService.verifyToken<{ userId: number }>(token);
-        if (decoded && decoded.userId) {
-          userId = Number(decoded.userId);
-        }
-      } catch {
-        // Token invalid or expired
-      }
+  private async ensureJourneyOwner(journeyId: number, userId: number) {
+    const journey = await this.getJourneyUseCase.execute(journeyId);
+    if (journey.userId !== userId) {
+      throw new ForbiddenError('You can only access or modify your own journeys');
     }
-
-    if (!userId && (req as any).user?.id) {
-      userId = Number((req as any).user.id);
-    }
-
-    if (!userId && req.body?.userId) {
-      userId = Number(req.body.userId);
-    }
-
-    return userId || 6;
+    return journey;
   }
 
   async start(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = this.extractUserId(req);
+      const userId = requireAuthenticatedUserId(req);
       const routeId = Number(req.body.routeId);
       const journey = await this.startJourneyUseCase.execute(userId, routeId);
       res.status(201).json({
@@ -62,6 +44,9 @@ export class JourneysController {
   async updateProgress(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const id = Number(req.params.id);
+      const userId = requireAuthenticatedUserId(req);
+      await this.ensureJourneyOwner(id, userId);
+
       const { currentSpotIndex, exploredSpots } = req.body;
       const journey = await this.updateJourneyProgressUseCase.execute(id, {
         currentSpotIndex: Number(currentSpotIndex ?? 0),
@@ -80,6 +65,9 @@ export class JourneysController {
   async addMoment(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const id = Number(req.params.id);
+      const userId = requireAuthenticatedUserId(req);
+      await this.ensureJourneyOwner(id, userId);
+
       const { spotId, spotName, type, mediaUrl, caption, visibility } = req.body;
       const moment = await this.addJourneyMomentUseCase.execute(id, {
         spotId: spotId ? String(spotId) : undefined,
@@ -102,6 +90,9 @@ export class JourneysController {
   async complete(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const id = Number(req.params.id);
+      const userId = requireAuthenticatedUserId(req);
+      await this.ensureJourneyOwner(id, userId);
+
       const { totalDuration } = req.body;
       const journey = await this.completeJourneyUseCase.execute(id, {
         totalDuration: totalDuration ? String(totalDuration) : undefined,
@@ -119,7 +110,8 @@ export class JourneysController {
   async findById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const id = Number(req.params.id);
-      const journey = await this.getJourneyUseCase.execute(id);
+      const userId = requireAuthenticatedUserId(req);
+      const journey = await this.ensureJourneyOwner(id, userId);
       res.status(200).json({
         statusCode: 200,
         message: 'Journey retrieved successfully',
@@ -132,7 +124,7 @@ export class JourneysController {
 
   async getUserJourneys(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = this.extractUserId(req);
+      const userId = requireAuthenticatedUserId(req);
       const journeys = await this.getUserJourneysUseCase.execute(userId);
       res.status(200).json({
         statusCode: 200,

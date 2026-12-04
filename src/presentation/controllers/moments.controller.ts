@@ -1,24 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../../infrastructure/database/prisma';
-import { JwtService } from '../../infrastructure/security/jwt.service';
-import { BadRequestError, NotFoundError } from '../../domain/errors/domain.error';
+import {
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../domain/errors/domain.error';
+import { extractOptionalUserId, requireAuthenticatedUserId } from '../utils/auth-user';
 
 export class MomentsController {
-  private extractUserId(req: Request): number {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      try {
-        const decoded = JwtService.verifyToken<{ userId: number }>(token);
-        if (decoded && decoded.userId) return Number(decoded.userId);
-      } catch {
-        // Fallback
-      }
-    }
-    if ((req as any).user?.id) return Number((req as any).user.id);
-    if (req.body.userId) return Number(req.body.userId);
-    return 1;
-  }
 
   async getMoments(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
@@ -79,6 +68,11 @@ export class MomentsController {
 
       if (!moment) throw new NotFoundError('Moment', id);
 
+      const viewerId = extractOptionalUserId(req);
+      if (moment.visibility !== 'Public' && moment.userId !== viewerId) {
+        throw new ForbiddenError('You do not have permission to view this private moment');
+      }
+
       res.status(200).json({
         statusCode: 200,
         message: 'Moment retrieved successfully',
@@ -92,7 +86,7 @@ export class MomentsController {
   async create(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { type, mediaUri, noteText, caption, visibility, tags, routeId, spotId, addToStory } = req.body;
-      const userId = this.extractUserId(req);
+      const userId = requireAuthenticatedUserId(req);
 
       const moment = await prisma.moment.create({
         data: {
@@ -167,6 +161,13 @@ export class MomentsController {
     try {
       const id = Number(req.params.id);
       if (isNaN(id)) throw new BadRequestError('Invalid moment ID');
+      const currentUserId = requireAuthenticatedUserId(req);
+
+      const existing = await prisma.moment.findUnique({ where: { id } });
+      if (!existing) throw new NotFoundError('Moment', id);
+      if (existing.userId !== currentUserId) {
+        throw new ForbiddenError('You can only delete your own moments');
+      }
 
       await prisma.moment.delete({ where: { id } });
 

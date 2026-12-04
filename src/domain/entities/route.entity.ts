@@ -1,3 +1,21 @@
+export interface RouteStopItem {
+  id: string;
+  routeId: number;
+  placeId: string;
+  stopOrder: number;
+  distanceFromStart: string | null;
+  notes: string | null;
+  place?: {
+    id: string;
+    name: string;
+    category: string;
+    location: string | null;
+    primaryImage: string | null;
+    latitude: number | null;
+    longitude: number | null;
+  };
+}
+
 export interface Route {
   id: number;
   userId: number;
@@ -12,6 +30,7 @@ export interface Route {
   distance: string | null;
   duration: string | null;
   places: any;
+  stops?: RouteStopItem[];
   highlights: any;
   likesCount: number;
   commentsCount: number;

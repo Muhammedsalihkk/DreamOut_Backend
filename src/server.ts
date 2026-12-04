@@ -1,8 +1,9 @@
 import app from './app';
-import { config } from './infrastructure/config/env';
+import { config, validateEnvironment } from './infrastructure/config/env';
 import { connectDatabase, disconnectDatabase } from './infrastructure/database/prisma';
 
 async function startServer() {
+  validateEnvironment();
   await connectDatabase();
 
   const server = app.listen(config.port, '0.0.0.0', () => {
